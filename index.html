@@ -1,4 +1,53 @@
-// Import the functions you need from the SDKs you need
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Madden 24 Cash Cup – Register</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Firebase 9-compat CDN -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;background:#111;color:#eee;margin:0;padding:20px}
+    h1,h2{color:#ffcc00}
+    input{padding:8px;width:220px;margin:4px 0}
+    button{padding:8px 14px;margin:6px 0;border:none;border-radius:4px;background:#ffcc00;color:#111;font-weight:bold;cursor:pointer}
+    .hidden{display:none}
+    #spots{font-size:1.3em;margin-bottom:10px}
+    #gamerList{background:#222;padding:10px;border-radius:6px;max-height:200px;overflow:auto}
+  </style>
+</head>
+<body>
+  <h1>Madden 24 Cash Cup – Xbox One</h1>
+
+  <!-- ===== AUTH SECTION ===== -->
+  <div id="authBox">
+    <h3>Login or Create Account</h3>
+    <input id="email" placeholder="Email" /><br>
+    <input id="pass" type="password" placeholder="Password" /><br>
+    <button onclick="login()">Login</button>
+    <button onclick="signup()">Sign Up</button>
+  </div>
+
+  <!-- ===== TOURNAMENT SECTION (visible once logged in) ===== -->
+  <div id="tourneyBox" class="hidden">
+    <p>Welcome, <b id="userEmail"></b> · <button onclick="logout()">Logout</button></p>
+
+    <!-- You edit these two numbers manually inside Firestore -->
+    <div id="spots">Spots filled: <b id="taken">-</b> / <b id="max">-</b></div>
+
+    <button id="regBtn" onclick="registerMe()">Lock in my spot (pay $10 CashApp)</button>
+    <p id="regMsg"></p>
+
+    <h4>Registered Players</h4>
+    <div id="gamerList">Loading…</div>
+  </div>
+
+<script>
+  // ===== 1. FIREBASE CONFIG –– REPLACE WITH YOUR OWN =====
+  // Import the functions you need from the SDKs you need
 import { initializeApp } from "firebase/app";
 import { getAnalytics } from "firebase/analytics";
 // TODO: Add SDKs for Firebase products that you want to use
@@ -19,3 +68,78 @@ const firebaseConfig = {
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
 const analytics = getAnalytics(app);
+  // ===== 2. UI SHORTCUTS =====
+  const authBox  = document.getElementById('authBox');
+  const tourneyBox=document.getElementById('tourneyBox');
+  const regBtn   = document.getElementById('regBtn');
+  const regMsg   = document.getElementById('regMsg');
+
+  // ===== 3. AUTH STATE LISTENER =====
+  auth.onAuthStateChanged(user=>{
+    if(user){
+      document.getElementById('userEmail').textContent = user.email;
+      authBox.classList.add('hidden');
+      tourneyBox.classList.remove('hidden');
+      loadBoard();
+    }else{
+      authBox.classList.remove('hidden');
+      tourneyBox.classList.add('hidden');
+    }
+  });
+
+  // ===== 4. LOGIN / SIGNUP / LOGOUT =====
+  function login(){
+    const em=document.getElementById('email').value;
+    const pw=document.getElementById('pass').value;
+    auth.signInWithEmailAndPassword(em,pw).catch(alert);
+  }
+  function signup(){
+    const em=document.getElementById('email').value;
+    const pw=document.getElementById('pass').value;
+    auth.createUserWithEmailAndPassword(em,pw).catch(alert);
+  }
+  function logout(){ auth.signOut(); }
+
+  // ===== 5. REGISTER BUTTON =====
+  function registerMe(){
+    const user=auth.currentUser;
+    if(!user) return;
+    // see if already registered
+    db.collection('users').doc(user.uid).get().then(doc=>{
+      if(doc.exists && doc.data().registered){
+        regMsg.textContent='You are already registered.';
+        return;
+      }
+      // add user to list
+      db.collection('users').doc(user.uid).set({
+        email: user.email,
+        registered: true,
+        time: firebase.firestore.FieldValue.serverTimestamp()
+      }).then(()=>{
+        regMsg.textContent='Registered! Send $10 to $YourCashApp to secure entry.';
+        regBtn.disabled=true;
+      });
+    });
+  }
+
+  // ===== 6. LIVE BOARD + SPOTS =====
+  function loadBoard(){
+    // spots (manual numbers you control)
+    db.collection('tourney').doc('config').onSnapshot(doc=>{
+      const d=doc.data();
+      document.getElementById('taken').textContent = d.takenSpots;
+      document.getElementById('max').textContent   = d.maxSpots;
+      if(d.takenSpots >= d.maxSpots) regBtn.disabled=true;
+    });
+    // gamer list
+    db.collection('users').where('registered','==',true)
+      .orderBy('time','asc')
+      .onSnapshot(snap=>{
+        const names=snap.docs.map(x=>x.data().email);
+        document.getElementById('gamerList').textContent =
+          names.length ? names.join('\n') : 'None yet';
+      });
+  }
+</script>
+</body>
+</html>
